@@ -48,7 +48,7 @@ export const SerialPort = () => {
       return;
     }
 
-    setIsModalOpen(false);
+    closeModal();
     window.open(`/#terminal?port=${port}&baud=${baudrate}&parity=${parity}&flowControl=${flowControl}&dataBits=${dataBits}&stopBits=${stopBits}`, '_blank');
   }
 

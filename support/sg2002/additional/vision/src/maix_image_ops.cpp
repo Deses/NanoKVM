@@ -41,33 +41,18 @@ namespace maix::image {
         err::check_bool_raise(x_div > 0 && x_div <= _width && y_div > 0 && y_div <= _height, "mean pool get invalid param");
 
         image_t src_img, out_img;
-        uint8_t *buffer = NULL;
         convert_to_imlib_image(this, &src_img);
-
-        out_img.w = src_img.w / x_div;
-        out_img.h = src_img.h / y_div;
-        out_img.pixfmt = src_img.pixfmt;
-        if (copy) {
-            buffer = (uint8_t *)malloc(out_img.w * out_img.h * image::fmt_size[_format]);
-            if (!buffer) {
-                log::error("mean pool malloc failed\r\n");
-                return nullptr;
-            }
-            out_img.pixels = buffer;
-        } else {
-            out_img.pixels = src_img.pixels;
-        }
-
+        const int width = _width / x_div;
+        const int height = _height / y_div;
+        Image *dst = copy ? new Image(width, height, _format) : this;
+        convert_to_imlib_image(dst, &out_img);
+        out_img.w = width;
+        out_img.h = height;
         imlib_mean_pool(&src_img, &out_img, x_div, y_div);
-
-        if (copy) {
-            image::Image *dst = new image::Image(out_img.w, out_img.h, _format, out_img.pixels, -1, true);
+        dst->_width = width;
+        dst->_height = height;
+        dst->_data_size = width * height * image::fmt_size[_format];
         return dst;
-        } else {
-            _width = out_img.w;
-            _height = out_img.h;
-        }
-        return this;
     }
 
     image::Image *Image::midpoint_pool(int x_div, int y_div, double bias, bool copy) {
@@ -149,6 +134,7 @@ namespace maix::image {
         if (!copy) {
             _width = _dst_width;
             _height = _dst_height;
+            _data_size = _width * _height * image::fmt_size[_format];
         }
         return dst;
     }
@@ -324,11 +310,11 @@ namespace maix::image {
             uint8_t *remain_other_data = (uint8_t *)((uint8_t *)other->data() + (u32_len << 2));
             uint32_t *u32_other_data = (uint32_t *)other->data();
             for (int i = 0; i < u32_len; i ++) {
-                u32_src_data[i] = u32_src_data[i] & ~u32_other_data[i];
+                u32_src_data[i] = ~(u32_src_data[i] & u32_other_data[i]);
             }
 
             for (int i = 0; i < remain_len; i ++) {
-                remain_src_data[i] = remain_src_data[i] & ~remain_other_data[i];
+                remain_src_data[i] = ~(remain_src_data[i] & remain_other_data[i]);
             }
         }
 
@@ -389,11 +375,11 @@ namespace maix::image {
             uint8_t *remain_other_data = (uint8_t *)((uint8_t *)other->data() + (u32_len << 2));
             uint32_t *u32_other_data = (uint32_t *)other->data();
             for (int i = 0; i < u32_len; i ++) {
-                u32_src_data[i] = u32_src_data[i] | ~u32_other_data[i];
+                u32_src_data[i] = ~(u32_src_data[i] | u32_other_data[i]);
             }
 
             for (int i = 0; i < remain_len; i ++) {
-                remain_src_data[i] = remain_src_data[i] | ~remain_other_data[i];
+                remain_src_data[i] = ~(remain_src_data[i] | remain_other_data[i]);
             }
         }
 
@@ -1048,8 +1034,8 @@ namespace maix::image {
         imlib_get_statistics(&stats, (pixformat_t)src_img.pixfmt, &hist);
 
         std::vector<int> l_statistics = {stats.LMean, stats.LMedian, stats.LMode, stats.LSTDev, stats.LMin, stats.LMax, stats.LLQ, stats.LUQ};
-        std::vector<int> a_statistics = {stats.AMean, stats.AMedian, stats.AMode, stats.ASTDev, stats.AMin, stats.AMax, stats.LLQ, stats.AUQ};
-        std::vector<int> b_statistics = {stats.BMean, stats.BMedian, stats.BMode, stats.BSTDev, stats.BMin, stats.BMax, stats.LLQ, stats.BUQ};
+        std::vector<int> a_statistics = {stats.AMean, stats.AMedian, stats.AMode, stats.ASTDev, stats.AMin, stats.AMax, stats.ALQ, stats.AUQ};
+        std::vector<int> b_statistics = {stats.BMean, stats.BMedian, stats.BMode, stats.BSTDev, stats.BMin, stats.BMax, stats.BLQ, stats.BUQ};
         result = image::Statistics( _format,
                                     l_statistics,
                                     a_statistics,

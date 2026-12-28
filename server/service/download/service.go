@@ -11,10 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
-type Service struct{}
+type Service struct{ failed atomic.Bool }
 
 var sentinelPath = "/tmp/.download_in_progress"
 
@@ -28,69 +29,26 @@ func NewService() *Service {
 func (s *Service) ImageEnabled(c *gin.Context) {
 	var rsp proto.Response
 
-	// Check if /data mount is RO/RW
-	testFile := "/data/.testfile"
-	file, err := os.Create(testFile)
-	defer file.Close()
-	defer os.Remove(testFile)
-	if err != nil {
-		if os.IsPermission(err) {
-			rsp.OkRspWithData(c, &proto.ImageEnabledRsp{
-				Enabled: false,
-			})
-			return
-		}
-		rsp.OkRspWithData(c, &proto.ImageEnabledRsp{
-			Enabled: false,
-		})
-		return
+	file, err := os.CreateTemp("/data", ".probe-*")
+	if err == nil {
+		file.Close()
+		os.Remove(file.Name())
 	}
-
-	rsp.OkRspWithData(c, &proto.ImageEnabledRsp{
-		Enabled: true,
-	})
+	rsp.OkRspWithData(c, &proto.ImageEnabledRsp{Enabled: err == nil})
 }
 
 func (s *Service) StatusImage(c *gin.Context) {
 	var rsp proto.Response
 
-	// Check if the sentinel file exists
-	log.Debug("StatusImage")
-	if _, err := os.Stat(sentinelPath); err == nil {
-		content, err := os.ReadFile(sentinelPath)
-		if err != nil {
-			log.Error("Failed to read sentinel file")
-			rsp.OkRspWithData(c, &proto.StatusImageRsp{
-				Status:     "in_progress",
-				File:       "",
-				Percentage: "",
-			})
-			return
-		}
-		splitted := strings.Split(string(content), ";")
-		if len(splitted) == 1 {
-			// No percentage, just the URL
-			rsp.OkRspWithData(c, &proto.StatusImageRsp{
-				Status:     "in_progress",
-				File:       splitted[0],
-				Percentage: "",
-			})
-		} else {
-			// Percentage is available
-			rsp.OkRspWithData(c, &proto.StatusImageRsp{
-				Status:     "in_progress",
-				File:       splitted[0],
-				Percentage: splitted[1],
-			})
-		}
-
-		return
+	var file, percentage string
+	status := "idle"
+	if content, err := os.ReadFile(sentinelPath); err == nil {
+		status = "in_progress"
+		file, percentage, _ = strings.Cut(string(content), "\n")
+	} else if s.failed.Load() {
+		status = "failed"
 	}
-	rsp.OkRspWithData(c, &proto.StatusImageRsp{
-		Status:     "idle",
-		File:       "",
-		Percentage: "",
-	})
+	rsp.OkRspWithData(c, &proto.StatusImageRsp{Status: status, File: file, Percentage: percentage})
 }
 
 func (s *Service) DownloadImage(c *gin.Context) {
@@ -115,116 +73,81 @@ func (s *Service) DownloadImage(c *gin.Context) {
 		return
 	}
 
-	// Set a sentinel file to mark that there is a download in progress
-	// This is to prevent multiple downloads at the same time
-	if _, err := os.Stat(sentinelPath); err == nil {
-		log.Debug("Download in progress")
-		rsp.ErrRsp(c, -1, "download in progress")
+	name := filepath.Base(u.Path)
+	if (u.Scheme != "http" && u.Scheme != "https") || name == "." || name == ".." || name == "/" {
+		rsp.ErrRsp(c, -1, "invalid url")
 		return
 	}
-	// Create the sentinel file
-	err = os.WriteFile(sentinelPath, []byte(req.File), 0644)
+	marker, err := os.OpenFile(sentinelPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		log.Error("Failed to create sentinel file")
-		rsp.ErrRsp(c, -1, "failed to create sentinel file")
+		rsp.ErrRsp(c, -1, "cannot start download or download in progress")
 		return
 	}
-
-	// Check if it actually exists and fail if it doesn't
-	resp, err := http.Head(req.File)
-	if resp.StatusCode != http.StatusOK || err != nil {
-		rsp.ErrRsp(c, resp.StatusCode, "failed when checking the url")
-		log.Error("Failed to check the URL")
-		defer os.Remove(sentinelPath)
+	s.failed.Store(false)
+	_, err = marker.WriteString(req.File)
+	closeErr := marker.Close()
+	if err != nil || closeErr != nil {
+		os.Remove(sentinelPath)
+		rsp.ErrRsp(c, -1, "failed to initialize download")
 		return
+	}
+	go s.download(req.File, filepath.Join("/data", name))
+	rsp.OkRspWithData(c, &proto.StatusImageRsp{Status: "in_progress", File: req.File})
+}
+
+func (s *Service) download(source, destination string) {
+	defer os.Remove(sentinelPath)
+	if err := saveImage(source, destination); err != nil {
+		s.failed.Store(true)
+		log.Errorf("image download failed: %v", err)
+	}
+}
+
+func saveImage(source, destination string) error {
+	resp, err := http.Get(source)
+	if err != nil {
+		return err
 	}
 	defer resp.Body.Close()
-
-	// Download the image in a goroutine to not block the request
-	go func() {
-		defer os.Remove(sentinelPath)
-		resp, err = http.Get(req.File)
-		if err != nil {
-			log.Error("Failed to download the file")
-			rsp.ErrRsp(c, -1, "failed to download the file")
-			return
-		}
-		defer resp.Body.Close()
-		// Create the destination file
-		destPath := filepath.Join("/data", filepath.Base(u.Path))
-		out, err := os.Create(destPath)
-		if err != nil {
-			log.Error("Failed to create destination file")
-			rsp.ErrRsp(c, -1, "failed to create destination file")
-			return
-		}
-		defer out.Close()
-
-		lw := &loggingWriter{writer: out, totalSize: resp.ContentLength}
-		lw.startTicker()
-		_, err = io.Copy(lw, resp.Body)
-		if err != nil {
-			log.Error("Failed to save the file")
-			rsp.ErrRsp(c, -1, "failed to save the file")
-			lw.stopTicker()
-			return
-		}
-		lw.stopTicker()
-	}()
-	rsp.OkRspWithData(c, &proto.StatusImageRsp{
-		Status:     "in_progress",
-		File:       req.File,
-		Percentage: "",
-	})
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected HTTP status %d", resp.StatusCode)
+	}
+	out, err := os.CreateTemp(filepath.Dir(destination), ".image-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(out.Name())
+	writer := &loggingWriter{writer: out, totalSize: resp.ContentLength, source: source}
+	_, err = io.Copy(writer, resp.Body)
+	closeErr := out.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if writer.total == 0 {
+		return fmt.Errorf("empty image")
+	}
+	return os.Rename(out.Name(), destination)
 }
 
 type loggingWriter struct {
-	writer    io.Writer
-	total     int64
-	totalSize int64
-	ticker    *time.Ticker
-	done      chan bool
-}
-
-func (lw *loggingWriter) startTicker() {
-	lw.ticker = time.NewTicker(2500 * time.Millisecond)
-	lw.done = make(chan bool)
-	go func() {
-		for {
-			select {
-			case <-lw.done:
-				return
-			case <-lw.ticker.C:
-				lw.updateSentinel()
-			}
-		}
-	}()
-}
-
-func (lw *loggingWriter) stopTicker() {
-	lw.ticker.Stop()
-	lw.done <- true
-}
-
-func (lw *loggingWriter) updateSentinel() {
-	percentage := float64(lw.total) / float64(lw.totalSize) * 100
-	content, err := os.ReadFile(sentinelPath)
-	if err != nil {
-		log.Error("Failed to read sentinel file")
-		return
-	}
-	splitted := strings.Split(string(content), ";")
-	if len(splitted) == 0 {
-		return
-	}
-	err = os.WriteFile(sentinelPath, []byte(fmt.Sprintf("%s;%.2f%%", splitted[0], percentage)), 0644)
-	if err != nil {
-		log.Error("Failed to update sentinel file")
-	}
+	writer           io.Writer
+	total, totalSize int64
+	source           string
+	next             time.Time
 }
 
 func (lw *loggingWriter) Write(p []byte) (int, error) {
 	n, err := lw.writer.Write(p)
 	lw.total += int64(n)
+	if lw.totalSize > 0 && time.Now().After(lw.next) {
+		lw.next = time.Now().Add(2500 * time.Millisecond)
+		progress := fmt.Sprintf("%s\n%.2f%%", lw.source, 100*float64(lw.total)/float64(lw.totalSize))
+		if e := os.WriteFile(sentinelPath, []byte(progress), 0600); e != nil {
+			log.Warn(e)
+		}
+	}
 	return n, err
 }

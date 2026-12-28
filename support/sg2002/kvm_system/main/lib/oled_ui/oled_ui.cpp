@@ -103,13 +103,14 @@ int qrencode(char *string)
 		printf("error\n");
 		return -1;
 	}
-	qrAddData(p, (const qr_byte_t*)string, strlen(string));
-	if (!qrFinalize(p)) {
-		printf("finalize error\n");
+	if (!qrAddData(p, (const qr_byte_t*)string, strlen(string)) || !qrFinalize(p)) {
+		printf("QR error: %s\n", qrGetErrorInfo(p));
+		qrDestroy(p);
 		return -1;
 	}
 
 	qrcode_to_oled(p);
+	qrDestroy(p);
 	if(string[0] == 'W'){
 		OLED_ShowStringTurn(3, 1, "WiFi", 8);
 		OLED_ShowStringTurn(3, 2, "AP:", 8);
@@ -120,20 +121,6 @@ int qrencode(char *string)
 			OLED_ShowStringTurn(3, 1, "WiKi", 8);
 		}
 	}
-	int size = 0;
-	// width = height = qr_vertable[version] * mag + sep * mag * 2
-	qr_byte_t * buffer = qrSymbolToBMP(p, 5, 5, &size);
-	if (buffer == NULL) {
-		printf("error %s", qrGetErrorInfo(p));
-		return -1;
-	}
-	// output qrcode to file
-	// ofstream f("/etc/kvm/wifi_config.bmp");
-	// if (f.fail()) {
-	// 	return -1;
-	// }
-	// f.write((const char *)buffer, size);
-	// f.close();
 	return 0;
 }
 
@@ -479,26 +466,20 @@ void oled_auto_sleep_time_update(void)
 
 void oled_auto_sleep(void)
 {
-	uint8_t tmp8;
 	uint8_t sleep_close_signal = 0;
-	FILE *fp;
-	int file_size;
-	uint8_t RW_Data[10];	
-	if(access("/etc/kvm/oled_sleep", F_OK) == 0){
-        fp = fopen("/etc/kvm/oled_sleep", "r");
-		fseek(fp, 0, SEEK_END);
-		file_size = ftell(fp); 
-		fseek(fp, 0, SEEK_SET);
-        fread(RW_Data, sizeof(char), file_size, fp);
-        fclose(fp);
-		if(file_size != 0){
-			tmp8 = atoi((char*)RW_Data);
-		} else {
-			tmp8 = OLED_SLEEP_DELAY_DEFAULT;
+	FILE *fp = fopen("/etc/kvm/oled_sleep", "r");
+	if (fp) {
+		char text[32] = {};
+		size_t count = fread(text, 1, sizeof(text) - 1, fp);
+		bool valid = count > 0 && feof(fp) && !ferror(fp);
+		fclose(fp);
+		unsigned int seconds;
+		char extra;
+		if (!valid || sscanf(text, "%9u %c", &seconds, &extra) != 1 || text[0] == '-') {
+			seconds = OLED_SLEEP_DELAY_DEFAULT;
 		}
-		if(tmp8 != kvm_oled_state.oled_sleep_param){
-			// printf("/etc/kvm/oled_sleep = %d\n", tmp8);
-			kvm_oled_state.oled_sleep_param = tmp8;
+		if (seconds != kvm_oled_state.oled_sleep_param) {
+			kvm_oled_state.oled_sleep_param = seconds;
 			if(kvm_oled_state.oled_sleep_param < OLED_SLEEP_DELAY_MIN){
 				sleep_close_signal = 1;
 			} else {

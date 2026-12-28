@@ -47,20 +47,30 @@ def download_firmware() -> None:
 
 
 def update() -> None:
-    backup_dir   = pathlib.Path("/root/old")
+    backup_dir = pathlib.Path("/root/old")
     firmware_dir = pathlib.Path("/kvmapp")
+    staged = pathlib.Path(temporary) / "latest"
+    if not (staged / "version").is_file() or not (staged / "server" / "NanoKVM-Server").is_file():
+        raise ValueError("Incomplete firmware archive")
+    change_permissions(staged)
 
-    if backup_dir.exists():
+    replacing = firmware_dir.exists()
+    if replacing and backup_dir.exists():
       shutil.rmtree(backup_dir)
 
-    if firmware_dir.exists():
-      firmware_dir.rename(backup_dir)
+    if replacing:
+        firmware_dir.rename(backup_dir)
 
-    pathlib.Path(f"{temporary}/latest").rename(firmware_dir)
+    try:
+        staged.rename(firmware_dir)
+    except OSError:
+        if replacing:
+            backup_dir.rename(firmware_dir)
+        raise
 
 
-def change_permissions() -> None:
-    for root, dirs, files in os.walk("/kvmapp"):
+def change_permissions(staged: pathlib.Path) -> None:
+    for root, dirs, files in os.walk(staged):
         os.chmod(root, 0o755)
 
         for file in files:
@@ -80,7 +90,6 @@ def main() -> None:
         mkdir()
         download_firmware()
         update()
-        change_permissions()
 
         version = read("/kvmapp/version")
         print(f"Successfully updated to version: {version}")
@@ -88,8 +97,8 @@ def main() -> None:
     except Exception as e:
         print(f"update failed\n{e}")
     finally:
-        shutil.rmtree(temporary)
         os.system("/etc/init.d/S95nanokvm restart")
+        shutil.rmtree(temporary)
 
 
 if __name__ == "__main__":

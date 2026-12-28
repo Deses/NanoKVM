@@ -1,12 +1,12 @@
-project(qr)
-cmake_minimum_required(VERSION 2.6.0)
+cmake_minimum_required(VERSION 3.10)
+project(qr C)
 
 set(QR_VERSION "1.0.0")
 set(QR_SOVERSION "1")
 
 set(QR_COMMAND_SOURCES qrcmd.c)
 set(QR_LIBRARY_SOURCES
-    qr.c qrcnv.c qrcnv_bmp.c qrcnv_png.c qrcnv_svg.c qrcnv_tiff.c
+    qr.c qrcnv.c qrcnv_bmp.c
 )
 set(QR_PUBLIC_HEADERS qr.h)
 
@@ -19,11 +19,7 @@ set(CMAKE_BUILD_WITH_INSTALL_RPATH OFF)
 set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/${libdir}")
 set(CMAKE_INSTALL_NAME_DIR "${CMAKE_INSTALL_PREFIX}/${libdir}")
 
-find_package(ZLIB)
-
 add_definitions(-Wall -Wextra)
-
-include_directories(${ZLIB_INCLUDE_DIRS})
 
 add_executable(qrcmd ${QR_COMMAND_SOURCES})
 add_executable(qrcmd_multi ${QR_COMMAND_SOURCES})
@@ -33,7 +29,8 @@ add_library(libqr_static STATIC ${QR_LIBRARY_SOURCES})
 
 target_link_libraries(qrcmd libqr_shared)
 target_link_libraries(qrcmd_multi libqr_shared)
-target_link_libraries(libqr_shared m ${ZLIB_LIBRARIES})
+target_link_libraries(libqr_shared m)
+target_link_libraries(libqr_static PUBLIC m)
 
 set_target_properties(qrcmd PROPERTIES
     OUTPUT_NAME qr

@@ -29,6 +29,15 @@ var defaultConfig = &Config{
 }
 
 func checkDefaultValue() {
+	if instance.Port.Http <= 0 {
+		instance.Port.Http = defaultConfig.Port.Http
+	}
+	if instance.Port.Https <= 0 {
+		instance.Port.Https = defaultConfig.Port.Https
+	}
+	if instance.Proto == "" {
+		instance.Proto = defaultConfig.Proto
+	}
 	if instance.JWT.SecretKey == "" {
 		instance.JWT.SecretKey = generateRandomSecretKey()
 		instance.JWT.RevokeTokensOnLogout = true

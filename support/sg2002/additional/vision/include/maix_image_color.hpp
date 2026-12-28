@@ -186,7 +186,7 @@ namespace maix::image
         */
         static image::Color from_hex(uint32_t hex, image::Format &format)
         {
-            return Color(hex & 0xFF, hex & 0xFF00, hex & 0xFF0000, (hex & 0xFF000000)/255.0, format);
+            return Color(hex & 0xFF, (hex >> 8) & 0xFF, (hex >> 16) & 0xFF, (hex >> 24) / 255.0f, format);
         }
 
         /**

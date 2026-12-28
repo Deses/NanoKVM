@@ -37,9 +37,9 @@ start() {
             break
         done < /boot/eth.nodhcp
 
-        ip a show dev eth0 | grep inet > /dev/null || {
+        ip -4 a show dev eth0 | grep "inet " > /dev/null || {
             udhcpc -i eth0 -t 3 -T 1 -A 5 -b -p /run/udhcpc.eth0.pid &>/dev/null
-            ip a show dev eth0 | grep inet > /dev/null
+            ip -4 a show dev eth0 | grep "inet " > /dev/null
         } || {
             inet=$RESERVE_INET
             addr=${inet%/*}

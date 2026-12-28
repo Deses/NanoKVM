@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"NanoKVM-Server/proto"
@@ -27,6 +28,8 @@ func (s *Service) GetSwap(c *gin.Context) {
 	})
 }
 
+var swapMu sync.Mutex
+
 func (s *Service) SetSwap(c *gin.Context) {
 	var rsp proto.Response
 	var req proto.SetSwapReq
@@ -36,8 +39,14 @@ func (s *Service) SetSwap(c *gin.Context) {
 		return
 	}
 
+	swapMu.Lock()
+	defer swapMu.Unlock()
 	size := getSwapSize()
 	if req.Size == size {
+		if err := setInittab(size > 0); err != nil {
+			rsp.ErrRsp(c, -3, "update inittab failed")
+			return
+		}
 		rsp.OkRsp(c)
 		return
 	}
@@ -47,7 +56,7 @@ func (s *Service) SetSwap(c *gin.Context) {
 			rsp.ErrRsp(c, -2, "disable swap failed")
 			return
 		}
-		if err := disableInittab(); err != nil {
+		if err := setInittab(false); err != nil {
 			rsp.ErrRsp(c, -3, "disable inittab failed")
 			return
 		}
@@ -56,7 +65,7 @@ func (s *Service) SetSwap(c *gin.Context) {
 			rsp.ErrRsp(c, -4, "enable swap failed")
 			return
 		}
-		if err := enableInittab(); err != nil {
+		if err := setInittab(true); err != nil {
 			rsp.ErrRsp(c, -5, "enable inittab failed")
 			return
 		}
@@ -103,8 +112,7 @@ func enableSwap(size int64) error {
 }
 
 func disableSwap() error {
-	command := "swapoff -a"
-	if err := exec.Command("sh", "-c", command).Run(); err != nil {
+	if err := exec.Command("swapoff", SwapFile).Run(); err != nil {
 		log.Errorf("failed to execute swapoff: %s", err)
 		return err
 	}
@@ -117,60 +125,30 @@ func disableSwap() error {
 	return nil
 }
 
-func enableInittab() error {
-	f, err := os.OpenFile(InittabPath, os.O_APPEND|os.O_WRONLY, 0644)
-	if err != nil {
-		log.Errorf("read inittab failed: %s", err)
-		return err
-	}
-	defer func() {
-		_ = f.Close()
-	}()
+const swapEntry = "si11::sysinit:/sbin/swapon " + SwapFile
 
-	content := fmt.Sprintf("\nsi11::sysinit:/sbin/swapon %s", SwapFile)
-	_, err = f.WriteString(content)
-	if err != nil {
-		log.Errorf("write inittab failed: %s", err)
-		return err
-	}
-
-	log.Debugf("write to %s: %s", InittabPath, content)
-	return nil
-}
-
-func disableInittab() error {
-	defer func() {
-		_ = os.Remove(TempInittab)
-	}()
-
-	input, err := os.ReadFile(InittabPath)
-	if err != nil {
-		log.Errorf("read fstab failed: %s", err)
-		return err
-	}
-
-	lines := strings.Split(string(input), "\n")
-	output := make([]string, 0)
-
-	for _, line := range lines {
-		if strings.HasSuffix(line, SwapFile) {
-			log.Debugf("%s delete line: %s", InittabPath, line)
-		} else {
-			output = append(output, line)
+func swapEntries(input string, enabled bool) string {
+	var lines []string
+	for _, line := range strings.Split(strings.TrimSuffix(input, "\n"), "\n") {
+		if strings.TrimSpace(line) != swapEntry {
+			lines = append(lines, line)
 		}
 	}
+	if enabled {
+		lines = append(lines, swapEntry)
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
 
-	content := strings.Join(output, "\n")
-	content = strings.TrimSuffix(content, "\n")
+func setInittab(enabled bool) error {
+	input, err := os.ReadFile(InittabPath)
+	if err != nil {
+		return err
+	}
+	content := swapEntries(string(input), enabled)
+	defer os.Remove(TempInittab)
 	if err := os.WriteFile(TempInittab, []byte(content), 0644); err != nil {
-		log.Errorf("write temp fstab failed: %s", err)
 		return err
 	}
-
-	if err := os.Rename(TempInittab, InittabPath); err != nil {
-		log.Errorf("replace fstab failed: %s", err)
-		return err
-	}
-
-	return nil
+	return os.Rename(TempInittab, InittabPath)
 }

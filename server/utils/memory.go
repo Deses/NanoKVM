@@ -27,11 +27,7 @@ func InitGoMemLimit() {
 }
 
 func SetGoMemLimit(limit int64) error {
-	memoryLimit := max(limit, 50)
-	debug.SetMemoryLimit(memoryLimit * 1024 * 1024)
-
-	log.Debugf("set GOMEMLIMIT to %d MB", limit)
-
+	limit = max(limit, 50)
 	data := []byte(fmt.Sprintf("%d", limit))
 	err := os.WriteFile(GoMemLimitFile, data, 0o644)
 	if err != nil {
@@ -39,6 +35,7 @@ func SetGoMemLimit(limit int64) error {
 		return err
 	}
 
+	debug.SetMemoryLimit(limit * 1024 * 1024)
 	return nil
 }
 
@@ -56,7 +53,7 @@ func GetGoMemLimit() (int64, error) {
 		return 0, err
 	}
 
-	return limit, nil
+	return max(limit, 50), nil
 }
 
 func DelGoMemLimit() error {

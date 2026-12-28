@@ -145,7 +145,7 @@ qrsInit(int version, int mode, int eclevel, int masktype, int maxnum, int *errco
 	/*
 	 * 最大シンボル数を設定する
 	*/
-	if (maxnum >= 2 && masktype <= QR_STA_MAX) {
+	if (maxnum >= 2 && maxnum <= QR_STA_MAX) {
 		st->max = maxnum;
 	} else {
 		*errcode = QR_ERR_INVALID_MAXNUM;
@@ -322,16 +322,18 @@ qrsClone(const QRStructured *st, int *errcode)
 		if (cp == NULL) {
 			while (i > 0) {
 				qrDestroy(cps->qrs[--i]);
-				free(cps);
 			}
+			free(cps);
 			return NULL;
+		}
+		if (st->cur == st->qrs[i]) {
+			cps->cur = cp;
 		}
 		cps->qrs[i++] = cp;
 	}
 	while (i < QR_STA_MAX) {
 		cps->qrs[i++] = NULL;
 	}
-	cps->cur = cps->qrs[0] + (st->cur - st->qrs[0]);
 
 	return cps;
 }
@@ -2428,11 +2430,11 @@ qrGetSymbol(QRCode *qr, int fmt, int sep, int mag, int *size)
 	int _size;
 
 	static const QRConverter cnv[QR_FMT_COUNT] = {
-		qrSymbolToBMP,
-		qrSymbolToPBM,
-		qrSymbolToJSON,
-		qrSymbolToDigit,
-		qrSymbolToASCII
+		[QR_FMT_BMP] = qrSymbolToBMP,
+		[QR_FMT_PBM] = qrSymbolToPBM,
+		[QR_FMT_JSON] = qrSymbolToJSON,
+		[QR_FMT_DIGIT] = qrSymbolToDigit,
+		[QR_FMT_ASCII] = qrSymbolToASCII
 	};
 
 	if (fmt < 0 || fmt >= QR_FMT_COUNT) {
@@ -2525,15 +2527,21 @@ qrsGetSymbols(QRStructured *st, int fmt, int sep, int mag, int order, int *size)
 	qr_byte_t *buf;
 	int _size;
 
-	static QRsConverter cnv[QR_FMT_COUNT] = {
-		qrsSymbolsToPBM,
-		qrsSymbolsToJSON,
-		qrsSymbolsToDigit,
-		qrsSymbolsToASCII
+	static const QRsConverter cnv[QR_FMT_COUNT] = {
+		[QR_FMT_BMP] = qrsSymbolsToBMP,
+		[QR_FMT_PBM] = qrsSymbolsToPBM,
+		[QR_FMT_JSON] = qrsSymbolsToJSON,
+		[QR_FMT_DIGIT] = qrsSymbolsToDigit,
+		[QR_FMT_ASCII] = qrsSymbolsToASCII
 	};
 
 	if (fmt < 0 || fmt >= QR_FMT_COUNT) {
 		qrSetErrorInfo(st->cur, QR_ERR_INVALID_FMT, NULL);
+		return NULL;
+	}
+
+	if (cnv[fmt] == NULL) {
+		qrSetErrorInfo(st->cur, QR_ERR_UNSUPPORTED_FMT, NULL);
 		return NULL;
 	}
 

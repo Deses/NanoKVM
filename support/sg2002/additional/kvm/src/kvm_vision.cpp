@@ -282,16 +282,12 @@ int get_hdmi_mode(void)
 {
     if(access(hdmi_mode_path, F_OK) == 0){
         // exist
-        FILE *fp;
-        int file_size;
-        uint8_t tmp8;
-        uint8_t RW_Data[2];
-
-        fp = fopen(hdmi_mode_path, "r");
-        fread(RW_Data, sizeof(char), 1, fp);
+        FILE *fp = fopen(hdmi_mode_path, "r");
+        if (!fp) return 0;
+        int mode = fgetc(fp);
         fclose(fp);
-        RW_Data[2] = 0;
-        tmp8 = atoi((char*)RW_Data);
+        if (mode == EOF) return 0;
+        uint8_t tmp8 = mode - '0';
         if(tmp8 > 2) {
             tmp8 = 0;
 	        char Cmd[100]={0};
@@ -1797,7 +1793,7 @@ int free_kvmv_data(uint8_t ** _pp_kvm_data)
 
 void free_all_kvmv_data()
 {
-    for(int i = 0; i <= kvmv_data_buffer_size; i++){
+    for(int i = 0; i < kvmv_data_buffer_size; i++){
         if(kvmv_data_buffer[i].p_img_data != NULL){
             free(kvmv_data_buffer[i].p_img_data);
             kvmv_data_buffer[i].p_img_data = NULL;
@@ -1822,8 +1818,11 @@ uint8_t kvmv_hdmi_control(uint8_t _en)
 	    uint8_t RW_Data[2];
         if(access("/etc/kvm/hw", F_OK) == 0){
             fp = fopen("/etc/kvm/hw", "r");
-            fread(RW_Data, sizeof(char), 1, fp);
+            if (!fp) return UINT8_MAX;
+            int hw = fgetc(fp);
             fclose(fp);
+            if (hw == EOF) return UINT8_MAX;
+            RW_Data[0] = hw;
             switch(RW_Data[0]){
                 case 'a':
                 case 'b':
@@ -1837,7 +1836,7 @@ uint8_t kvmv_hdmi_control(uint8_t _en)
     }
     if(kvmv_cfg.hw_version != 'p'){
         debug("[kvmv]Hardware not support!\n");
-        return -1;
+        return UINT8_MAX;
     }
     if(access("/sys/class/gpio/gpio451/value", F_OK) != 0){
         system("echo 451 > /sys/class/gpio/export");
@@ -1853,5 +1852,4 @@ uint8_t kvmv_hdmi_control(uint8_t _en)
         system("echo 1 > /sys/class/gpio/gpio451/value");
         return 0;
     }
-    return -1;
 }

@@ -245,7 +245,7 @@ namespace maix::camera
          */
         err::Err write_reg(int addr, int data, int bit_width = 8)
         {
-            return err::ERR_NONE;
+            return err::ERR_NOT_IMPL;
         }
 
         /**

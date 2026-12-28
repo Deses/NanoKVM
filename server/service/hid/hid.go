@@ -80,8 +80,6 @@ func (h *Hid) Open() {
 	h.mouseMutex.Lock()
 	defer h.mouseMutex.Unlock()
 
-	h.CloseNoLock()
-
 	h.OpenNoLock()
 }
 
@@ -102,7 +100,7 @@ func (h *Hid) WriteHid0(data []byte) {
 	if err != nil {
 		if errors.Is(err, os.ErrClosed) {
 			log.Errorf("hid already closed, reopen it...")
-			h.OpenNoLock()
+			h.Open()
 		} else {
 			log.Debugf("write to %s failed: %s", HID0, err)
 		}
@@ -124,7 +122,7 @@ func (h *Hid) WriteHid1(data []byte) {
 		switch {
 		case errors.Is(err, os.ErrClosed):
 			log.Errorf("hid already closed, reopen it...")
-			h.OpenNoLock()
+			h.Open()
 		case errors.Is(err, os.ErrDeadlineExceeded):
 			log.Debugf("write to %s timeout", HID1)
 		default:
@@ -148,7 +146,7 @@ func (h *Hid) WriteHid2(data []byte) {
 		switch {
 		case errors.Is(err, os.ErrClosed):
 			log.Errorf("hid already closed, reopen it...")
-			h.OpenNoLock()
+			h.Open()
 		case errors.Is(err, os.ErrDeadlineExceeded):
 			log.Debugf("write to %s timeout", HID2)
 		default:

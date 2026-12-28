@@ -26,7 +26,16 @@ export const DownloadImage = () => {
 
   useEffect(() => {
     checkDiskEnabled();
+    return stopPolling;
   }, []);
+
+  const generation = useRef(0);
+
+  function stopPolling() {
+    generation.current++;
+    clearInterval(intervalId.current);
+    intervalId.current = undefined;
+  }
 
   function checkDiskEnabled() {
     imageEnabled()
@@ -40,7 +49,7 @@ export const DownloadImage = () => {
 
   function handleOpenChange(open: boolean) {
     if (open) {
-      clearInterval(intervalId.current);
+      stopPolling();
       checkDiskEnabled();
       getDownloadStatus();
       if (!intervalId.current) {
@@ -54,8 +63,7 @@ export const DownloadImage = () => {
       setLog('');
 
       setIsKeyboardEnable(true);
-      clearInterval(intervalId.current);
-      intervalId.current = undefined;
+      stopPolling();
     }
   }
 
@@ -64,7 +72,9 @@ export const DownloadImage = () => {
   }
 
   function getDownloadStatus() {
+    const run = generation.current;
     statusImage().then((rsp) => {
+      if (run !== generation.current) return;
       if (rsp.data.status) {
         setStatus(rsp.data.status);
         if (rsp.data.status === 'in_progress') {
@@ -78,11 +88,11 @@ export const DownloadImage = () => {
         }
         if (rsp.data.status === 'failed') {
           setLog('Failed');
-          clearInterval(intervalId.current);
+          stopPolling();
         }
         if (rsp.data.status === 'idle') {
           setLog(''); // Clear the log
-          clearInterval(intervalId.current);
+          stopPolling();
         }
       }
     });
@@ -93,10 +103,13 @@ export const DownloadImage = () => {
 
     setStatus('in_progress');
     setLog('Downloading: ' + url);
-    // start the getDownloadStatus to tick every 5 seconds
+    stopPolling();
+    const run = generation.current;
 
     downloadImage(url)
-      .then(() => {
+      .then((rsp) => {
+        if (run !== generation.current) return;
+        if (rsp.code !== 0) throw new Error(rsp.msg);
         getDownloadStatus();
         // Start the interval to check the download status
         if (!intervalId.current) {
@@ -104,7 +117,8 @@ export const DownloadImage = () => {
         }
       })
       .catch(() => {
-        clearInterval(intervalId.current); // Clear the interval when the download is complete or fails
+        if (run !== generation.current) return;
+        stopPolling();
         setStatus('failed');
         setLog('Failed');
       });

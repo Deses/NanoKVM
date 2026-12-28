@@ -8,6 +8,8 @@
 #include "maix_image.hpp"
 #include "opencv2/opencv.hpp"
 #include "opencv2/freetype.hpp"
+#include <climits>
+#include <utility>
 #include <map>
 #include <valarray>
 #include <vector>
@@ -274,6 +276,14 @@ namespace maix::image
         }
     }
 
+    static int image_size(int width, int height, image::Format format)
+    {
+        const double bytes = static_cast<double>(width) * height * image::fmt_size[format];
+        if (bytes <= 0 || bytes > INT_MAX)
+            throw err::Exception(err::ERR_ARGS, "invalid image size");
+        return static_cast<int>(bytes);
+    }
+
     void Image::_create_image(int width, int height, image::Format format, uint8_t *data, int data_size, bool copy)
     {
         _format = format;
@@ -288,7 +298,7 @@ namespace maix::image
             _data_size = data_size;
         } else {
             // not use data_size, uncompressed image only use fiexed size.
-            int size_calc = width * height * image::fmt_size[format];
+            int size_calc = image_size(width, height, format);
             if(data_size > 0 && data_size != size_calc)
             {
                 log::error("data_size not match image content size, data_size: %d, image content size: %d\n", data_size, size_calc);
@@ -299,7 +309,7 @@ namespace maix::image
 
         if (!data)
         {
-            _actual_data = malloc(_data_size + 0x1000);
+            _actual_data = malloc(static_cast<size_t>(_data_size) + 0x1000);
             if (!_actual_data)
                 throw err::Exception(err::ERR_NO_MEM, "malloc image data failed");
             _data = (void *)(((uint64_t)_actual_data + 0x1000) & ~0xFFF);
@@ -316,7 +326,7 @@ namespace maix::image
             }
             else
             {
-                _actual_data = malloc(_data_size + 0x1000);
+                _actual_data = malloc(static_cast<size_t>(_data_size) + 0x1000);
                 if (!_actual_data)
                     throw std::bad_alloc();
                 _data = (void *)(((uint64_t)_actual_data + 0x1000) & ~0xFFF);
@@ -354,15 +364,25 @@ namespace maix::image
         }
     }
 
+    Image::Image(const Image &img) : Image()
+    {
+        if (img._data)
+            _create_image(img._width, img._height, img._format,
+                          static_cast<uint8_t *>(img._data), img._data_size, true);
+    }
+
     void Image::operator=(const image::Image &img)
     {
-        _format = img._format;
-        _width = img._width;
-        _height = img._height;
-        _data = malloc(_width * _height * image::fmt_size[_format]);
-        if (!_data)
-            throw std::bad_alloc();
-        memcpy(_data, img._data, _width * _height * image::fmt_size[_format]);
+        if (this == &img)
+            return;
+        Image copy(img);
+        std::swap(_format, copy._format);
+        std::swap(_width, copy._width);
+        std::swap(_height, copy._height);
+        std::swap(_data_size, copy._data_size);
+        std::swap(_is_malloc, copy._is_malloc);
+        std::swap(_actual_data, copy._actual_data);
+        std::swap(_data, copy._data);
     }
 
     std::string Image::__str__()
@@ -674,12 +694,13 @@ namespace maix::image
         image::Image *img;
         if(buff)
         {
-            if(buff_size < image::fmt_size[format])
+            const int required = image_size(src.cols, src.rows, format);
+            if (buff_size < static_cast<size_t>(required))
             {
-                log::error("convert format failed, buffer size not enough, need %d, but %d\n", image::fmt_size[format], buff_size);
+                log::error("convert format failed, buffer size not enough, need %d, but %zu\n", required, buff_size);
                 throw err::Exception(err::ERR_ARGS, "convert format failed, buffer size not enough");
             }
-            img = new image::Image(src.cols, src.rows, format, (uint8_t*)buff, src.cols * src.rows * image::fmt_size[format], false);
+            img = new image::Image(src.cols, src.rows, format, (uint8_t*)buff, required, false);
         }
         else
             img = new image::Image(src.cols, src.rows, format);
@@ -793,7 +814,7 @@ namespace maix::image
             std::vector<uchar> jpeg_buff;
             std::vector<int> params;
             params.push_back(cv::IMWRITE_JPEG_QUALITY);
-            params.push_back(60);               // 压缩率
+            params.push_back(quality);
             cv::imencode(".jpg", input, jpeg_buff, params);
             image::Image *img;
             img = new image::Image(src.cols, src.rows, format, (uint8_t*)jpeg_buff.data(), jpeg_buff.size(), true);
@@ -1325,25 +1346,13 @@ namespace maix::image
     image::Image *Image::rotate(float angle, int width, int height, image::ResizeMethod method)
     {
         int pixel_num = _get_cv_pixel_num(_format);
-        if (width < 0 && height < 0)
-        {
-            if (angle == 90 || angle == 270)
-            {
-                width = _height;
-                height = _width;
-            }
-        }
-        /// calculate size if width or height is -1
+        const double radians = angle * M_PI / 180;
+        const double sine = fabs(sin(radians));
+        const double cosine = fabs(cos(radians));
         if (width < 0)
-        {
-            // new_H = int(w * fabs(sin(radians(angle))) + h * fabs(cos(radians(angle))))
-            width = _width * fabs(sin(angle * M_PI / 180)) + _height * fabs(cos(angle * M_PI / 180));
-        }
+            width = _width * cosine + _height * sine;
         if (height < 0)
-        {
-            // new_W = int(h * fabs(sin(radians(angle))) + w * fabs(cos(radians(angle))))
-            height = _height * fabs(sin(angle * M_PI / 180)) + _width * fabs(cos(angle * M_PI / 180));
-        }
+            height = _width * sine + _height * cosine;
         image::Image *ret = new image::Image(width, height, _format);
         ;
         cv::Mat img(_height, _width, pixel_num, _data);
@@ -1454,32 +1463,12 @@ namespace maix::image
             if (h > 0) {
                 h = static_cast<int>(h * scale_y);
             }
-        } else if (fit == image::Fit::FIT_CONTAIN) {
-            float scale = std::min(scale_x, scale_y);
-            if (w_out > h_out) {
-                x = static_cast<int>((w_out - w_in * scale) / 2 + x * scale);
-                y = static_cast<int>(y * scale);
-            } else {
-                x = static_cast<int>(x * scale);
-                y = static_cast<int>((h_out - h_in * scale) / 2 + y * scale);
-            }
-            if (w > 0) {
-                w = static_cast<int>(w * scale);
-                h = static_cast<int>(h * scale);
-            }
-        } else if (fit == image::Fit::FIT_COVER) {
-            float scale = std::max(scale_x, scale_y);
-            if (w_out > h_out) {
-                x = static_cast<int>(x * scale);
-                y = static_cast<int>((h_out - h_in * scale) / 2 + y * scale);
-            } else {
-                x = static_cast<int>((w_out - w_in * scale) / 2 + x * scale);
-                y = static_cast<int>(y * scale);
-            }
-            if (w > 0) {
-                w = static_cast<int>(w * scale);
-                h = static_cast<int>(h * scale);
-            }
+        } else if (fit == image::Fit::FIT_CONTAIN || fit == image::Fit::FIT_COVER) {
+            float scale = fit == image::Fit::FIT_CONTAIN ? std::min(scale_x, scale_y) : std::max(scale_x, scale_y);
+            x = static_cast<int>((w_out - w_in * scale) / 2 + x * scale);
+            y = static_cast<int>((h_out - h_in * scale) / 2 + y * scale);
+            if (w > 0) w = static_cast<int>(w * scale);
+            if (h > 0) h = static_cast<int>(h * scale);
         } else {
             throw err::Exception(err::ERR_ARGS, "Unsupported fit mode");
         }
@@ -1508,32 +1497,12 @@ namespace maix::image
             if (h > 0) {
                 h = static_cast<int>(h / scale_y);
             }
-        } else if (fit == image::Fit::FIT_CONTAIN) {
-            float scale = std::min(scale_x, scale_y);
-            if (w_out > h_out) {
-                x = static_cast<int>((x - (w_out - w_in * scale) / 2) / scale);
-                y = static_cast<int>(y / scale);
-            } else {
-                x = static_cast<int>(x / scale);
-                y = static_cast<int>((y - (h_out - h_in * scale) / 2) / scale);
-            }
-            if (w > 0) {
-                w = static_cast<int>(w / scale);
-                h = static_cast<int>(h / scale);
-            }
-        } else if (fit == image::Fit::FIT_COVER) {
-            float scale = std::max(scale_x, scale_y);
-            if (w_out > h_out) {
-                x = static_cast<int>(x / scale);
-                y = static_cast<int>((y - (h_out - h_in * scale) / 2) / scale);
-            } else {
-                x = static_cast<int>((x - (w_out - w_in * scale) / 2) / scale);
-                y = static_cast<int>(y * scale);
-            }
-            if (w > 0) {
-                w = static_cast<int>(w / scale);
-                h = static_cast<int>(h / scale);
-            }
+        } else if (fit == image::Fit::FIT_CONTAIN || fit == image::Fit::FIT_COVER) {
+            float scale = fit == image::Fit::FIT_CONTAIN ? std::min(scale_x, scale_y) : std::max(scale_x, scale_y);
+            x = static_cast<int>((x - (w_out - w_in * scale) / 2) / scale);
+            y = static_cast<int>((y - (h_out - h_in * scale) / 2) / scale);
+            if (w > 0) w = static_cast<int>(w / scale);
+            if (h > 0) h = static_cast<int>(h / scale);
         } else {
             throw err::Exception(err::ERR_ARGS, "Unsupported fit mode");
         }

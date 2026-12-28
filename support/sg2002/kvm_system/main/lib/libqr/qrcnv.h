@@ -86,7 +86,7 @@
 }
 
 #define QRCNV_GET_SIZE() { \
-	if (sep != -1 && (sep < 0 || mag > QR_SEP_MAX)) { \
+	if (sep != -1 && (sep < 0 || sep > QR_SEP_MAX)) { \
 		QRCNV_RETURN_FAILURE3(QR_ERR_INVALID_SEP, ": %d", sep); \
 	} \
 	if (mag <= 0 || mag > QR_MAG_MAX) { \
@@ -111,7 +111,7 @@
 }
 
 #define QRCNV_SA_GET_SIZE() { \
-	if (sep != -1 && (sep < 0 || mag > QR_SEP_MAX)) { \
+	if (sep != -1 && (sep < 0 || sep > QR_SEP_MAX)) { \
 		QRCNV_RETURN_FAILURE3(QR_ERR_INVALID_SEP, ": %d", sep); \
 	} \
 	if (mag <= 0 || mag > QR_MAG_MAX) { \

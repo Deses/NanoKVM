@@ -20,29 +20,26 @@ int main(int argc, char* argv[])
 	kvmv_init(0);
 	set_h264_gop(30);
 
-	uint16_t get_fream_count = 0;
+	bool h264 = true;
 
 	while(!app::need_exit()){
 #ifdef NOT_GET_IMG
 		printf("NOT_GET_IMG ...\n");
 		time::sleep_ms(1000);
 #else
-		uint8_t* p_kvmv_img_data;
-		uint32_t kvmv_img_data_size;
+		uint8_t* p_kvmv_img_data = nullptr;
+		uint32_t kvmv_img_data_size = 0;
 		int ret;
 
 		printf("KVM-Vison Get Fream ...\n");
 		
 		start_time = time::time_ms();
-		if(get_fream_count < 1){
-			get_fream_count ++;
+		if (h264) {
 			ret = kvmv_read_img(1920, 1080, 1, 3000, &p_kvmv_img_data, &kvmv_img_data_size);
-		} else if(get_fream_count >= 1 && get_fream_count < 2){
-			get_fream_count ++;
-			ret = kvmv_read_img(0, 0, 0, 60, &p_kvmv_img_data, &kvmv_img_data_size);
 		} else {
-			get_fream_count = 0;
+			ret = kvmv_read_img(0, 0, 0, 60, &p_kvmv_img_data, &kvmv_img_data_size);
 		}
+		h264 = !h264;
 		
 		// printf("kvmv_read_img(): %d \r\n", (int)(time::time_ms() - start_time));
 
@@ -51,10 +48,9 @@ int main(int argc, char* argv[])
 
 		printf("kvmv_read_img ret = %d\n", ret);
 
-		// send...
-		// if(ret >= 0){
+		if (p_kvmv_img_data != nullptr) {
 			free_kvmv_data(&p_kvmv_img_data);
-		// }
+		}
 #endif
 	}
 	kvmv_deinit();

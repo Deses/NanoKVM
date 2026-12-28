@@ -45,6 +45,7 @@ export const VirtualKeyboard = () => {
 
   const languages = [
     { value: 'en', label: 'English' },
+    { value: 'es', label: 'Spanish' },
     { value: 'fr', label: 'French' },
     { value: 'de', label: 'Deutsch' },
     { value: 'ru', label: 'Russian' }
@@ -67,7 +68,8 @@ export const VirtualKeyboard = () => {
       ['en', 'default'],
       ['ru', 'rus'],
       ['de', 'qwertz'],
-      ['fr', 'azerty']
+      ['fr', 'azerty'],
+      ['es', 'qwerty_ISO_ES']
     ]);
 
     if (keyboardLanguage === 'en' && keyboardSystem === 'mac') {
@@ -138,6 +140,11 @@ export const VirtualKeyboard = () => {
       
       // all other labels use their own code
       return KeyboardCodes.get(base);
+    }
+
+    if (keyboardLanguage === 'es' && key.endsWith('_ISO_ES')) {
+      const base = key.slice(0, -'_ISO_ES'.length);
+      return KeyboardCodes.get(base === 'IntlBackslash' ? 'IntlBackslash_qwertz' : base);
     }
 
     const specialKey = specialKeyMap.get(key);

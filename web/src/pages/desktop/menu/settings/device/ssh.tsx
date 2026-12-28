@@ -21,6 +21,7 @@ export const Ssh = () => {
           setIsEnabled(true);
         }
       })
+      .catch(console.error)
       .finally(() => {
         setIsLoading(false);
       });
@@ -30,15 +31,14 @@ export const Ssh = () => {
     if (isLoading) return;
     setIsLoading(true);
 
-    const rsp = isEnabled ? await api.disableSSH() : await api.enableSSH();
-    setIsLoading(false);
-
-    if (rsp.code !== 0) {
-      console.log(rsp.msg);
-      return;
+    try {
+      const rsp = isEnabled ? await api.disableSSH() : await api.enableSSH();
+      if (rsp.code === 0) setIsEnabled(!isEnabled);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setIsLoading(false);
     }
-
-    setIsEnabled(!isEnabled);
   }
 
   return (

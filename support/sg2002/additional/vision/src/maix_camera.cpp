@@ -89,17 +89,17 @@ namespace maix::camera
         }
     }
 #ifdef PLATFORM_LINUX
-    static char * _get_device(const char *device)
+    static std::string _get_device(const char *device)
     {
         if (device)
         {
-            return (char *)device;
+            return device;
         }
         else
         {
             std::vector<std::string> devices = list_devices();
             err::check_bool_raise(devices.size() > 0, "No camera device");
-            return (char *)devices[0].c_str();
+            return devices.front();
         }
     }
 #endif
@@ -134,7 +134,7 @@ namespace maix::camera
 #endif
 
         if (open) {
-            e = this->open(_width, _height, _format, _buff_num);
+            e = this->open(_width, _height, _format, _fps, _buff_num);
 
             // err::check_raise(e, "camera open failed");
         }
@@ -156,7 +156,7 @@ namespace maix::camera
         _impl = base;
 
         if (open) {
-            e = this->open(_width, _height, _format, _buff_num);
+            e = this->open(_width, _height, _format, _fps, _buff_num);
             err::check_raise(e, "camera open failed");
         }
     }
@@ -216,7 +216,7 @@ namespace maix::camera
 #endif
 
         if (open) {
-            e = this->open(_width, _height, _format, _buff_num);
+            e = this->open(_width, _height, _format, _fps, _buff_num);
 
             // err::check_raise(e, "camera open failed");
         }
@@ -257,13 +257,13 @@ namespace maix::camera
         int width_tmp = (width == -1) ? _width : width;
         int height_tmp = (height == -1) ? _height : height;
         image::Format format_tmp = (format == image::FMT_INVALID) ? _format : format;
-        int fps_tmp = (fps == -1) ? 30 : fps;
+        int fps_tmp = (fps == -1) ? _fps : fps;
         int buff_num_tmp =( buff_num == -1) ? _buff_num : buff_num;
 
         err::check_bool_raise(_check_format(format_tmp), "Format not support");
 
         if (this->is_opened()) {
-            if (width == width_tmp && height == height_tmp && format == format_tmp && fps == fps_tmp && buff_num == buff_num_tmp) {
+            if (_width == width_tmp && _height == height_tmp && _format == format_tmp && _fps == fps_tmp && _buff_num == buff_num_tmp) {
                 return err::ERR_NONE;
             }
             this->close();  // Get new param, close and reopen
@@ -395,7 +395,7 @@ namespace maix::camera
 
         _width = width;
         _height = height;
-        e = this->open(_width, _height, _format, _buff_num);
+        e = this->open(_width, _height, _format, _fps, _buff_num);
         err::check_raise(e, "camera open failed");
         return err::ERR_NONE;
     }

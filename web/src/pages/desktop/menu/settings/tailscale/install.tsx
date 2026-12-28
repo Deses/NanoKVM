@@ -28,10 +28,11 @@ export const Install = ({ setIsLocked, onSuccess }: InstallProps) => {
           return;
         }
 
+        setState('');
         onSuccess();
       })
+      .catch(() => setState('failed'))
       .finally(() => {
-        setState('');
         setIsLocked(false);
       });
   }
@@ -45,6 +46,7 @@ export const Install = ({ setIsLocked, onSuccess }: InstallProps) => {
         icon={<InfoCircleOutlined />}
         extra={
           <Card key="tips" styles={{ body: { padding: 0 } }}>
+            <Button onClick={install}>{t('settings.tailscale.install')}</Button>
             <ul className="list-decimal text-left font-mono text-sm text-neutral-300">
               <li>
                 {t('settings.tailscale.download')}

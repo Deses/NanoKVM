@@ -32,10 +32,9 @@ func GetFrameRateCounter() *FrameRateCounter {
 			for range ticker.C {
 				counter.mutex.Lock()
 
-				currentCount := atomic.LoadInt32(&counter.frameCount)
+				currentCount := atomic.SwapInt32(&counter.frameCount, 0)
 
 				counter.fps = currentCount / 3
-				atomic.StoreInt32(&counter.frameCount, 0)
 
 				counter.mutex.Unlock()
 

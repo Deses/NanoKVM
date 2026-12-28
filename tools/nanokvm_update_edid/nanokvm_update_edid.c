@@ -32,7 +32,13 @@ int get_edid_from_file(const char *filename, uint8_t *edid_data, uint16_t *edid_
     }
 
     *edid_size = fread(edid_data, 1, EDID_BUFFER_SIZE, file);
+    int extra = fgetc(file);
+    int failed = ferror(file);
     fclose(file);
+    if (failed || extra != EOF) {
+        fprintf(stderr, "Failed to read exactly %d EDID bytes\n", EDID_BUFFER_SIZE);
+        return -1;
+    }
 
     return 0;
 }

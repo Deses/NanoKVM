@@ -94,9 +94,11 @@ namespace maix::image
             _height = 0;
             _format = image::Format::FMT_INVALID;
             _data = nullptr;
+            _actual_data = nullptr;
             _data_size = 0;
             _is_malloc = false;
         }
+        Image(const Image &img);
         ~Image();
 
         void operator=(const image::Image &img);
@@ -254,7 +256,7 @@ namespace maix::image
             case image::Format::FMT_RGB888: // fall through
             case image::Format::FMT_BGR888:
                 if (pixel.size() == 1) {
-                    uint8_t v0 = pixel[0];
+                    uint32_t v0 = pixel[0];
                     ((uint8_t *)_data)[y * _width * 3 + x * 3 + 0] = (v0 >> 16) & 0xFF;
                     ((uint8_t *)_data)[y * _width * 3 + x * 3 + 1] = (v0 >> 8) & 0xFF;
                     ((uint8_t *)_data)[y * _width * 3 + x * 3 + 2] = v0 & 0xFF;

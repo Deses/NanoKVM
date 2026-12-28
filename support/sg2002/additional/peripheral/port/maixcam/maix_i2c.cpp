@@ -157,8 +157,6 @@ namespace maix::peripheral::i2c
 
     Bytes* I2C::readfrom(int addr, int len)
     {
-        Bytes *data = new Bytes(nullptr, len);
-
         if (_mode != i2c::Mode::MASTER)
         {
             log::error("Only for master mode");
@@ -171,6 +169,7 @@ namespace maix::peripheral::i2c
             return nullptr;
         }
 
+        Bytes *data = new Bytes(nullptr, len);
         if (len != ::read(_fd, data->data, len))
         {
             log::error("read failed");

@@ -86,7 +86,7 @@ func (k *KvmVision) SetHDMI(enable bool) int {
 		hdmiEnable = C.uint8_t(1)
 	}
 
-	result := int(C.kvmv_hdmi_control(hdmiEnable))
+	result := int(int8(C.kvmv_hdmi_control(hdmiEnable)))
 	if result < 0 {
 		log.Errorf("failed to set hdmi to %t", enable)
 		return result

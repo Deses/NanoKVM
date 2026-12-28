@@ -5,6 +5,7 @@ import (
 	"NanoKVM-Server/service/stream"
 	"bytes"
 	"encoding/binary"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -41,7 +42,7 @@ func (s *Streamer) removeClient(ws *websocket.Conn) {
 	delete(s.clients, ws)
 	s.mutex.Unlock()
 
-	log.Debugf("h264 websocket disconnected, remaining clients: %d", len(s.clients))
+	log.Debugf("h264 websocket disconnected, remaining clients: %d", s.getClientCount())
 }
 
 func (s *Streamer) getClientCount() int {
@@ -111,7 +112,10 @@ func (s *Streamer) send(isKeyFrame byte, timestamp int64, data []byte) error {
 		return err
 	}
 
-	for client := range s.clients {
+	s.mutex.RLock()
+	clients := maps.Clone(s.clients)
+	s.mutex.RUnlock()
+	for client := range clients {
 		if err := client.WriteMessage(websocket.BinaryMessage, buf.Bytes()); err != nil {
 			log.Errorf("failed to write message to client %s: %s.", client.RemoteAddr(), err)
 

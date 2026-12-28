@@ -405,7 +405,7 @@ namespace maix::image
         int _count;
         int _merge_cnt;
         int _perimeter;
-        int _roundness;
+        float _roundness;
         std::vector<int> _x_hist_bins;
         std::vector<int> _y_hist_bins;
         std::vector<std::vector<int>> _corners;
@@ -678,7 +678,7 @@ namespace maix::image
          */
         int rotation_deg()
         {
-            return _rotation * 180 / 3.1415926;
+            return _rotation_f * 180 / 3.1415926;
         };
 
         /**
@@ -820,7 +820,7 @@ namespace maix::image
                 return 0;
             }
             float convexity = (d0 + d1 + d2 + d3) / perimeter;
-            return convexity > 1 ? convexity : 1;
+            return convexity > 1 ? 1 : convexity;
         }
 
         /**
@@ -1948,7 +1948,7 @@ namespace maix::image
         */
         Statistics(image::Format format, std::vector<int> &l_statistics, std::vector<int> &a_statistics, std::vector<int> &b_statistics)
         {
-            err::check_bool_raise((l_statistics.size() == 8) || (a_statistics.size() == 8) || (b_statistics.size() == 8), "statistics size must be 8");
+            err::check_bool_raise(l_statistics.size() == 8 && a_statistics.size() == 8 && b_statistics.size() == 8, "statistics size must be 8");
 
             _l_mean = l_statistics[0];
             _l_median = l_statistics[1];

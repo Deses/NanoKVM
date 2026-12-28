@@ -3,6 +3,7 @@ package webrtc
 import (
 	"NanoKVM-Server/common"
 	"NanoKVM-Server/service/stream"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,7 +28,7 @@ func (m *WebRTCManager) AddClient(ws *websocket.Conn, client *Client) {
 	m.clients[ws] = client
 	m.mutex.Unlock()
 
-	log.Debugf("added client %s, total clients: %d", ws.RemoteAddr(), len(m.clients))
+	log.Debugf("added client %s, total clients: %d", ws.RemoteAddr(), m.GetClientCount())
 }
 
 func (m *WebRTCManager) RemoveClient(ws *websocket.Conn) {
@@ -35,7 +36,7 @@ func (m *WebRTCManager) RemoveClient(ws *websocket.Conn) {
 	delete(m.clients, ws)
 	m.mutex.Unlock()
 
-	log.Debugf("removed client %s, total clients: %d", ws.RemoteAddr(), len(m.clients))
+	log.Debugf("removed client %s, total clients: %d", ws.RemoteAddr(), m.GetClientCount())
 }
 
 func (m *WebRTCManager) GetClientCount() int {
@@ -81,7 +82,10 @@ func (m *WebRTCManager) sendVideoStream() {
 			Duration: duration,
 		}
 
-		for _, client := range m.clients {
+		m.mutex.RLock()
+		clients := maps.Clone(m.clients)
+		m.mutex.RUnlock()
+		for _, client := range clients {
 			client.track.writeVideo(sample)
 		}
 

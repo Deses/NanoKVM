@@ -176,13 +176,15 @@ void build_complete_resolv(void)
 	FILE *fp = NULL;
 	// fp = fopen("/boot/resolv.conf", "w+");
 	fp = fopen("/boot/resolv.conf", "w");
+	if (!fp) return;
 	// 阿里: 223.5.5.5
 	// 腾讯: 119.29.29.29
 	fprintf(fp, "nameserver 192.168.0.1\nnameserver 8.8.4.4\nnameserver 8.8.8.8\nnameserver 114.114.114.114\nnameserver 119.29.29.29\nnameserver 223.5.5.5");
-	fclose(fp);
-	system("rm -rf /etc/resolv.conf");
-	system("cp -vf /etc/resolv.conf /etc/resolv.conf.old");
-	system("cp -vf /boot/resolv.conf /etc/resolv.conf");
+	int failed = ferror(fp);
+	if (fclose(fp) != 0 || failed) return;
+	if (access("/etc/resolv.conf", F_OK) == 0 &&
+	    system("cp -vf /etc/resolv.conf /etc/resolv.conf.old") != 0) return;
+	system("cp -vf /boot/resolv.conf /etc/resolv.conf.new && mv -f /etc/resolv.conf.new /etc/resolv.conf");
 }
 
 void new_img_init(void)

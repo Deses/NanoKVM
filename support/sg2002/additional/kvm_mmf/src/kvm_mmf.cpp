@@ -1212,12 +1212,14 @@ static CVI_S32 _mmf_vpss_init_new(VPSS_GRP VpssGrp, CVI_U32 width, CVI_U32 heigh
 	s32Ret = CVI_VPSS_ResetGrp(VpssGrp);
 	if (s32Ret != CVI_SUCCESS) {
 		SAMPLE_PRT("CVI_VPSS_ResetGrp(grp:%d) failed with %#x!%d\n", VpssGrp, s32Ret, CVI_ERR_VPSS_ILLEGAL_PARAM);
+		CVI_VPSS_DestroyGrp(VpssGrp);
 		return CVI_FAILURE;
 	}
 
 	s32Ret = CVI_VPSS_StartGrp(VpssGrp);
 	if (s32Ret != CVI_SUCCESS) {
 		SAMPLE_PRT("CVI_VPSS_StartGrp failed with %#x\n", s32Ret);
+		CVI_VPSS_DestroyGrp(VpssGrp);
 		return CVI_FAILURE;
 	}
 	return s32Ret;
@@ -1233,6 +1235,7 @@ int mmf_vi_init(void)
 	s32Ret = _mmf_vpss_init_new(0, priv.vi_size.u32Width, priv.vi_size.u32Height, PIXEL_FORMAT_UYVY);		// PIXEL_FORMAT_UYVY  PIXEL_FORMAT_NV21
 	if (s32Ret != CVI_SUCCESS) {
 		SAMPLE_PRT("_mmf_vpss_init_new failed. s32Ret: 0x%x !\n", s32Ret);
+		return s32Ret;
 	}
 
 	priv.vi_is_inited = true;
@@ -1790,18 +1793,16 @@ int mmf_enc_jpg_push_with_quality(int ch, uint8_t *data, int w, int h, int forma
 					memcpy((uint8_t *)priv.enc_jpg_frame->stVFrame.pu8VirAddr[0] + priv.enc_jpg_frame->stVFrame.u32Stride[0] * height,
 							((uint8_t *)data) + w * height, w);
 				}
-
-				for (int height = priv.enc_jpg_frame->stVFrame.u32Height; height < h / 2; height ++) {
-					memset((uint8_t *)priv.enc_jpg_frame->stVFrame.pu8VirAddr[0] + priv.enc_jpg_frame->stVFrame.u32Stride[0] * height,
-							128, w);
-				}
 			} else {
-				memcpy(priv.enc_jpg_frame->stVFrame.pu8VirAddr[0], ((uint8_t *)data), w * h);
-				memset(priv.enc_jpg_frame->stVFrame.pu8VirAddr[0] + w * h, 128, w * h / 2);
+				memcpy(priv.enc_jpg_frame->stVFrame.pu8VirAddr[0], data, w * h);
+			}
+			for (int row = 0; row < h / 2; ++row) {
+				memset(priv.enc_jpg_frame->stVFrame.pu8VirAddr[1] +
+				       priv.enc_jpg_frame->stVFrame.u32Stride[1] * row, 128, w);
 			}
 			CVI_SYS_IonFlushCache(priv.enc_jpg_frame->stVFrame.u64PhyAddr[0],
 								priv.enc_jpg_frame->stVFrame.pu8VirAddr[0],
-								priv.enc_jpg_frame->stVFrame.u32Stride[0] * h * 3 / 2);
+								priv.enc_jpg_frame->stVFrame.u32Length[0] + priv.enc_jpg_frame->stVFrame.u32Length[1]);
 			s32Ret = CVI_VENC_SendFrame(ch, priv.enc_jpg_frame, 1000);
 			if (s32Ret != CVI_SUCCESS) {
 				printf("CVI_VENC_SendFrame failed with %d\n", s32Ret);
@@ -2214,13 +2215,18 @@ int mmf_venc_push(int ch, uint8_t *data, int w, int h, int format) {
 	switch (format) {
 		case PIXEL_FORMAT_NV21:
 		{
-			if (frame_info->stVFrame.u32Stride[0] != (CVI_U32)w) {
-				for (int h0 = 0; h0 < h * 3 / 2; h0 ++) {
-					memcpy((uint8_t *)frame_info->stVFrame.pu8VirAddr[0] + frame_info->stVFrame.u32Stride[0] * h,
-							((uint8_t *)data) + w * h0, w);
+			const VIDEO_FRAME_S &frame = frame_info->stVFrame;
+			for (int plane = 0; plane < 2; ++plane) {
+				const int rows = plane == 0 ? h : h / 2;
+				if (frame.u32Stride[plane] == (CVI_U32)w) {
+					memcpy(frame.pu8VirAddr[plane], data, w * rows);
+				} else {
+					for (int row = 0; row < rows; ++row) {
+						memcpy(frame.pu8VirAddr[plane] + frame.u32Stride[plane] * row,
+						       data + w * row, w);
+					}
 				}
-			} else {
-				memcpy((uint8_t *)frame_info->stVFrame.pu8VirAddr[0], ((uint8_t *)data), w * h * 3 / 2);
+				data += w * rows;
 			}
 		}
 		break;

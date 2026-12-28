@@ -29,6 +29,14 @@ export const keyboardOptions = {
       '{shiftleft} RusZ RusX RusC RusV RusB RusN RusM RusComma RusPeriod RusSlash {shiftright}',
       '{controlleft} {winleft} {altleft} {space} {altright} {winright} {menu} {controlright}'
     ],
+    qwerty_ISO_ES: [
+      '{escape} F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12',
+      'Backquote_ISO_ES Digit1_ISO_ES Digit2_ISO_ES Digit3_ISO_ES Digit4_ISO_ES Digit5_ISO_ES Digit6_ISO_ES Digit7_ISO_ES Digit8_ISO_ES Digit9_ISO_ES Digit0_ISO_ES Minus_ISO_ES Equal_ISO_ES {backspace}',
+      '{tab} KeyQ KeyW KeyE_ISO_ES KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft_ISO_ES BracketRight_ISO_ES',
+      '{capslock} KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon_ISO_ES Quote_ISO_ES Backslash_ISO_ES {enter}',
+      '{shiftleft} IntlBackslash_ISO_ES KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma_ISO_ES Period_ISO_ES Slash_ISO_ES {shiftright}',
+      '{controlleft} {winleft} {altleft} {space} {altright} {winright} {menu} {controlright}'
+    ],
     qwertz: [
       '{escape} F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12',
       'Backquote_qwertz Digit1_qwertz Digit2_qwertz Digit3_qwertz Digit4_qwertz Digit5_qwertz Digit6_qwertz Digit7_qwertz Digit8_qwertz Digit9_qwertz Digit0_qwertz Minus_qwertz Equal_qwertz {backspace}',
@@ -47,6 +55,30 @@ export const keyboardOptions = {
     ]
   },
   display: {
+    Semicolon_ISO_ES: 'Ñ',
+    Backquote_ISO_ES: 'ª º<br/>\\',
+    Digit1_ISO_ES: '! 1<br/>|',
+    Digit2_ISO_ES: '" 2<br/>@',
+    Digit3_ISO_ES: '· 3<br/>#',
+    Digit4_ISO_ES: '$ 4<br/>~',
+    Digit5_ISO_ES: '% 5',
+    Digit6_ISO_ES: '& 6<br/>¬',
+    Digit7_ISO_ES: '/ 7',
+    Digit8_ISO_ES: '( 8',
+    Digit9_ISO_ES: ') 9',
+    Digit0_ISO_ES: '= 0',
+    Minus_ISO_ES: '? \'',
+    Equal_ISO_ES: '¿ ¡',
+    KeyE_ISO_ES: 'E<br/>€',
+    BracketLeft_ISO_ES: '^<br/>` [',
+    BracketRight_ISO_ES: '*<br/>+ ]',
+    Quote_ISO_ES: '¨<br/>´ {',
+    Backslash_ISO_ES: 'Ç<br/> }',
+    IntlBackslash_ISO_ES: '&gt;<br/>&lt;',
+    Comma_ISO_ES: ';<br/>,',
+    Period_ISO_ES: ':<br/>.',
+    Slash_ISO_ES: '_<br/>-',
+
     '{escape}': 'Esc',
     Backquote: '~<br/>`',
     Digit1: '!<br/>1',
